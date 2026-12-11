@@ -1,0 +1,255 @@
+name: gitea
+tags:
+- user
+description: 'Self-hosted all-in-one Git forge: Git hosting, pull requests, issues, wikis, releases, package registries and CI/CD.'
+schema_version: 1
+version: "{{ version }}"
+api_version: v1
+requirements:
+  core:
+    from_version: "0.6.8"
+  ecosystem_realm:
+    from_version: "0.6.8"
+imports:
+  var_default_cores:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_cores
+  var_default_ram:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_ram
+  core_lb:
+    element: $core
+    kind: resource
+    link: $core.network.lb.$core_lb
+  var_realm_ingress_ipv4:
+    element: $ecosystem_realm
+    kind: resource
+    link: $core.vs.variables.$realm_ingress_ipv4
+resources:
+  $core.compute.nodes:
+    gitea_node:
+      name: gitea
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cores: $gitea.imports.$var_default_cores:value
+      ram: $gitea.imports.$var_default_ram:value
+      disk_spec:
+        kind: disks
+        disks:
+        - size: 16
+          image: "{{ images.gitea }}"
+          label: root
+        - size: $core.vs.variables.$gitea_data_disk_size:value
+          label: data
+  $core.vs.variables:
+    gitea_realm_public_record:
+      name: gitea_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+      tags: [user]
+    gitea_realm_ingress_ipv4:
+      name: gitea_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    gitea_realm_public_scheme:
+      name: gitea_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    gitea_data_disk_size:
+      name: gitea_data_disk_size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+  $core.vs.values:
+    gitea_realm_public_record:
+      name: gitea_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$gitea_realm_public_record:uuid
+      value: gitea
+    gitea_realm_ingress_ipv4:
+      name: gitea_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$gitea_realm_ingress_ipv4:uuid
+      value: $gitea.imports.$var_realm_ingress_ipv4:value
+    gitea_realm_public_scheme:
+      name: gitea_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$gitea_realm_public_scheme:uuid
+      value: https
+    gitea_data_disk_size:
+      name: gitea data disk size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      value: 20
+      variable: $core.vs.variables.$gitea_data_disk_size:uuid
+  $core.config.configs:
+    gitea_env:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/gitea/gitea.env
+      target:
+        kind: node
+        node: $core.compute.nodes.$gitea_node:uuid
+      owner: root
+      group: app
+      mode: '0640'
+      on_change:
+        kind: shell
+        command: systemctl restart 'exordos_srv_gitea-*'
+      body:
+        kind: text
+        content: |
+          f"
+          # domain: the deployer's own domain - nothing is served there; DOMAIN and SSH_DOMAIN in app.ini are derived from the public URL (set ROOT_URL to point clone URLs at a deployer's own address).
+          # Instance name shown in the web UI.
+          APP_NAME=Gitea
+          # Public base URL Gitea advertises in clone URLs, notifications and webhooks; defaults to EXORDOS_PUBLIC_URL when empty. Left out: unset, not empty (handbook).
+          # Port of Gitea's built-in SSH server; must match the service's exposed port.
+          SSH_PORT=2222
+          # HTTP listen port; must match the service's exposed port.
+          HTTP_PORT=3000
+          # Email of the initial admin account; the admin user is created only when this is set (otherwise create one later with 'gitea admin user create'). Left out: unset, not empty (handbook).
+          # Username of the initial admin account.
+          ADMIN_USERNAME=admin
+          # Absolute work path; data (SQLite database, repositories) and custom config live under it.
+          GITEA_WORK_DIR=/var/lib/gitea
+          # Require sign-in to browse the instance; false allows anonymous read of public repositories.
+          REQUIRE_SIGNIN_VIEW=false
+          # Keep new-user self-registration disabled.
+          DISABLE_REGISTRATION=true
+          # Switched off (the plan's dependencies): Redis (cache, sessions, queues, websocket fan-out).
+          # GITEA__redis__CONN_STR: left unset - off without it.
+          # Switched off (the plan's dependencies): SMTP outgoing email.
+          # GITEA__mailer__ENABLED: left unset - off without it.
+          # Switched off (the plan's dependencies): IMAP incoming email (comment-by-reply).
+          # GITEA__email_0x2Eincoming__ENABLED: left unset - off without it.
+          # Switched off (the plan's dependencies): External issue/code search (Elasticsearch/OpenSearch/Meilisearch).
+          # GITEA__indexer__REPO_INDEXER_ENABLED: left unset - off without it.
+          # Switched off (the plan's dependencies): Object storage for attachments/LFS/packages (S3/MinIO/Azure Blob).
+          # GITEA__storage__STORAGE_TYPE: left unset - off without it.
+          # Switched off (the plan's dependencies): Gitea Actions runners / GitHub Actions defaults (github.com).
+          GITEA__actions__ENABLED=false
+          # Switched off (the plan's dependencies): Version update checker (dl.gitea.com).
+          GITEA__cron_0x2Eupdate_checker__ENABLED=false
+          # Switched off (the plan's dependencies): Gravatar external avatar service.
+          GITEA__picture__GRAVATAR_SOURCE=self
+          SECRET_KEY='{$core.secret.passwords.$gitea_secret_secret_key:value}'
+          ADMIN_PASSWORD='{$core.secret.passwords.$gitea_secret_admin_password:value}'
+          # The realm's load balancer address: Gitea trusts it for X-Forwarded-* headers (REVERSE_PROXY_TRUSTED_PROXIES in app.ini).
+          REALM_INGRESS_IPV4='{$core.vs.variables.$gitea_realm_ingress_ipv4:value}'
+          # The address users open the application at, as the realm publishes it: its base URL, allowed hosts and origins.
+          EXORDOS_PUBLIC_URL='{$core.vs.variables.$gitea_realm_public_scheme:value}://{$core.dns.domains.records.$gitea_dns:full_name}'
+          "
+  $core.em.services:
+    gitea_gitea:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: gitea-gitea
+      path: /opt/gitea/exordos/images/run.sh . ./gitea web --config /var/lib/gitea/custom/conf/app.ini
+      user: app
+      target:
+        kind: node
+        node: $core.compute.nodes.$gitea_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+  $gitea.imports.$core_lb.backend_pools:
+    gitea_ui_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $gitea.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$gitea_node:default_network:ipv4
+        port: 3000
+        weight: 1
+    gitea_port_2222_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $gitea.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$gitea_node:default_network:ipv4
+        port: 2222
+        weight: 1
+  $gitea.imports.$core_lb.vhosts:
+    gitea_port_2222:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $gitea.imports.$core_lb:uuid
+      protocol: tcp
+      port: 2222
+    gitea_http:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $gitea.imports.$core_lb:uuid
+      domains:
+      - $core.dns.domains.records.$gitea_dns:full_name
+      protocol: http
+      port: 80
+  $core.dns.domains.records:
+    gitea_dns:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: $core.vs.variables.$gitea_realm_public_record:value
+        address: $core.vs.variables.$gitea_realm_ingress_ipv4:value
+  $core.network.lb.$core_lb.vhosts.$gitea_http.routes:
+    gitea_ui_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$gitea_http:uuid
+      condition:
+        kind: prefix
+        value: /
+        allowed_ips:
+        - 0.0.0.0/0
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$gitea_ui_pool:uuid
+          protocol:
+            kind: http
+        modifiers:
+        - kind: auto_header
+          headers:
+          - Host
+          - X-Forwarded-For
+          - X-Forwarded-Port
+          - X-Forwarded-Proto
+          - X-Forwarded-Prefix
+  $core.network.lb.$core_lb.vhosts.$gitea_port_2222.routes:
+    gitea_port_2222_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$gitea_port_2222:uuid
+      condition:
+        kind: raw
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$gitea_port_2222_pool:uuid
+  $core.secret.passwords:
+    gitea_secret_secret_key:
+      name: gitea_secret_secret_key
+      description: gitea SECRET_KEY
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+    gitea_secret_admin_password:
+      name: gitea_secret_admin_password
+      description: gitea ADMIN_PASSWORD
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+exports:
+  var_gitea_realm_public_record:
+    link: $core.vs.variables.$gitea_realm_public_record
+  var_gitea_realm_ingress_ipv4:
+    link: $core.vs.variables.$gitea_realm_ingress_ipv4
+  var_gitea_realm_public_scheme:
+    link: $core.vs.variables.$gitea_realm_public_scheme
+  elementizer_publication_pool_gitea_ui_pool:
+    link: $core.network.lb.$core_lb.backend_pools.$gitea_ui_pool

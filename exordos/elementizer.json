@@ -1,0 +1,392 @@
+{
+  "format": 1,
+  "element_name": "gitea",
+  "element_version": "28.4.0",
+  "plan": {
+    "element_description": "Self-hosted all-in-one Git forge: Git hosting, pull requests, issues, wikis, releases, package registries and CI/CD.",
+    "source_path": ".",
+    "variables": {
+      "domain": {
+        "secret": false,
+        "default": null,
+        "description": "External domain of the Gitea site (e.g. git.example.com); used for DOMAIN and SSH_DOMAIN in clone URLs. The realm's published address reaches the element as EXORDOS_PUBLIC_URL."
+      },
+      "APP_NAME": {
+        "secret": false,
+        "default": "Gitea",
+        "description": "Instance name shown in the web UI."
+      },
+      "ROOT_URL": {
+        "secret": false,
+        "default": null,
+        "description": "Public base URL Gitea advertises in clone URLs, notifications and webhooks; defaults to EXORDOS_PUBLIC_URL when empty."
+      },
+      "SSH_PORT": {
+        "secret": false,
+        "default": 2222,
+        "description": "Port of Gitea's built-in SSH server; must match the service's exposed port."
+      },
+      "HTTP_PORT": {
+        "secret": false,
+        "default": 3000,
+        "description": "HTTP listen port; must match the service's exposed port."
+      },
+      "SECRET_KEY": {
+        "secret": true,
+        "default": null,
+        "description": "Signing key for cookies and encrypted data; Gitea falls back to a public default when unset, so the platform generates one per deployment."
+      },
+      "ADMIN_EMAIL": {
+        "secret": false,
+        "default": null,
+        "description": "Email of the initial admin account; the admin user is created only when this is set (otherwise create one later with 'gitea admin user create')."
+      },
+      "ADMIN_PASSWORD": {
+        "secret": true,
+        "default": null,
+        "description": "Password of the initial admin account; generated per deployment."
+      },
+      "ADMIN_USERNAME": {
+        "secret": false,
+        "default": "admin",
+        "description": "Username of the initial admin account."
+      },
+      "GITEA_WORK_DIR": {
+        "secret": false,
+        "default": "/var/lib/gitea",
+        "description": "Absolute work path; data (SQLite database, repositories) and custom config live under it."
+      },
+      "REQUIRE_SIGNIN_VIEW": {
+        "secret": false,
+        "default": "false",
+        "description": "Require sign-in to browse the instance; false allows anonymous read of public repositories."
+      },
+      "DISABLE_REGISTRATION": {
+        "secret": false,
+        "default": "true",
+        "description": "Keep new-user self-registration disabled."
+      }
+    },
+    "dependencies": [
+      {
+        "env": {},
+        "need": "Redis (cache, sessions, queues, websocket fan-out)",
+        "note": "Gitea defaults to in-process memory cache, file sessions and on-disk level queues; a single-node instance needs no Redis. The settings are left unset in the generated app.ini.",
+        "class": "cache",
+        "disable": [
+          {
+            "name": "GITEA__redis__CONN_STR",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "SMTP outgoing email",
+        "note": "Registration/notifications mail; off by default and written as ENABLED=false in app.ini.",
+        "class": "email",
+        "disable": [
+          {
+            "name": "GITEA__mailer__ENABLED",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "IMAP incoming email (comment-by-reply)",
+        "note": "Off by default; nothing in the generated app.ini enables it.",
+        "class": "email",
+        "disable": [
+          {
+            "name": "GITEA__email_0x2Eincoming__ENABLED",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "External issue/code search (Elasticsearch/OpenSearch/Meilisearch)",
+        "note": "Default ISSUE_INDEXER_TYPE=bleve is a local index and REPO_INDEXER_ENABLED defaults to false.",
+        "class": "search",
+        "disable": [
+          {
+            "name": "GITEA__indexer__REPO_INDEXER_ENABLED",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Object storage for attachments/LFS/packages (S3/MinIO/Azure Blob)",
+        "note": "[storage] STORAGE_TYPE defaults to local, so no MinIO/S3 or Azure endpoint is contacted; the catalog's s3 bucket is not needed for this minimal run.",
+        "class": "storage",
+        "disable": [
+          {
+            "name": "GITEA__storage__STORAGE_TYPE",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Gitea Actions runners / GitHub Actions defaults (github.com)",
+        "note": "Executing workflows needs the separate act_runner project (not in this tree) and DEFAULT_ACTIONS_URL points at github.com; the section is switched off in app.ini.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "GITEA__actions__ENABLED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Version update checker (dl.gitea.com)",
+        "note": "On by default; switched off in app.ini.",
+        "class": "telemetry",
+        "disable": [
+          {
+            "name": "GITEA__cron_0x2Eupdate_checker__ENABLED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Gravatar external avatar service",
+        "note": "GRAVATAR_SOURCE defaults to gravatar; set to self in app.ini so no external avatar service is used.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "GITEA__picture__GRAVATAR_SOURCE",
+            "when": "run",
+            "value": "self"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      }
+    ],
+    "services": [
+      {
+        "name": "gitea",
+        "root": false,
+        "ports": [
+          3000,
+          2222
+        ],
+        "command": "./gitea web --config /var/lib/gitea/custom/conf/app.ini",
+        "ui_port": 3000,
+        "workdir": ".",
+        "root_reason": ""
+      }
+    ],
+    "setup": {
+      "guides": [
+        "go",
+        "node"
+      ],
+      "runtime": "go1.27.4",
+      "state_dirs": [
+        {
+          "path": "/var/lib/gitea",
+          "what": "Gitea work dir: SQLite database, git repositories, uploads, avatars, LFS objects, SSH host keys",
+          "owner": ""
+        },
+        {
+          "path": "/var/lib/gitea/custom/conf",
+          "what": "app.ini, including the INTERNAL_TOKEN and JWT_SECRET Gitea generates and saves there",
+          "owner": ""
+        }
+      ],
+      "static_root": "",
+      "build_runtimes": [
+        "node22"
+      ],
+      "data_disk_size": 20,
+      "system_packages": [],
+      "install_commands": [
+        "make frontend",
+        "make backend TAGS=\"bindata timetzdata\" GITEA_VERSION=28.4.0",
+        "rm -rf /opt/exordos-go /opt/exordos-go-path /opt/exordos-node node_modules"
+      ],
+      "migrate_commands": [
+        "if [ ! -f /var/lib/gitea/custom/conf/app.ini ]; then mkdir -p /var/lib/gitea/custom/conf; HOST=\"${domain:-${EXORDOS_PUBLIC_URL#*://}}\"; HOST=\"${HOST%%/*}\"; BASE_URL=\"${ROOT_URL:-$EXORDOS_PUBLIC_URL}\"; case \"$BASE_URL\" in */) ;; *) BASE_URL=\"$BASE_URL/\";; esac; cat > /var/lib/gitea/custom/conf/app.ini <<EOF\nAPP_NAME = ${APP_NAME:-Gitea}\nRUN_USER = app\nRUN_MODE = prod\n[server]\nPROTOCOL = http\nHTTP_ADDR = 0.0.0.0\nHTTP_PORT = ${HTTP_PORT:-3000}\nROOT_URL = $BASE_URL\nDOMAIN = $HOST\nSSH_DOMAIN = $HOST\nDISABLE_SSH = false\nSTART_SSH_SERVER = true\nSSH_PORT = ${SSH_PORT:-2222}\nSSH_LISTEN_PORT = ${SSH_PORT:-2222}\nLFS_START_SERVER = false\n[database]\nDB_TYPE = sqlite3\n[security]\nINSTALL_LOCK = true\nSECRET_KEY = $SECRET_KEY\nDISABLE_QUERY_AUTH_TOKEN = true\n[service]\nDISABLE_REGISTRATION = ${DISABLE_REGISTRATION:-true}\nREQUIRE_SIGNIN_VIEW = ${REQUIRE_SIGNIN_VIEW:-false}\n[mailer]\nENABLED = false\n[picture]\nGRAVATAR_SOURCE = self\n[actions]\nENABLED = false\n[cron.update_checker]\nENABLED = false\nEOF\nfi",
+        "./gitea --config /var/lib/gitea/custom/conf/app.ini migrate",
+        "if [ -n \"$ADMIN_EMAIL\" ] && ! ./gitea --config /var/lib/gitea/custom/conf/app.ini admin user list | grep -qw \"$ADMIN_USERNAME\"; then ./gitea --config /var/lib/gitea/custom/conf/app.ini admin user create --username \"$ADMIN_USERNAME\" --password \"$ADMIN_PASSWORD\" --email \"$ADMIN_EMAIL\" --admin; fi"
+      ]
+    }
+  },
+  "fingerprint": {
+    "files": {
+      ".github/workflows/cache-prune.yml": "7ec128ae46114e7860ddd00ca395e0024106301f739c17e512381c261d3e1c96",
+      ".github/workflows/cache-seeder.yml": "9c69a8b346d77f71ecf270fa1cfdebc56531ec30c1b3de13e8208c9920513c6d",
+      ".github/workflows/cron-licenses.yml": "ffd97dfb4e40c24bf39a7349becf732a12137243fac22c8605d9c0d53ac49d57",
+      ".github/workflows/cron-renovate.yml": "6d93d1e3bf545d810e2e74f71d9c1c23961edeb3c4ec636293fac75bfa5db3bc",
+      ".github/workflows/cron-translations.yml": "069310a1848809cf99028efa4df68042ede606d99aa223c0f231fa741384a8f2",
+      ".github/workflows/files-changed.yml": "c5206b33818a5a5ee76ebcd7bfd1fbdc01568a2cfe27ff4119f012906a6a717e",
+      ".github/workflows/giteabot-backport.yml": "9ec74dc6b39911e9921289db83a7a9cbdf89b1b81a15280c19491e1258a90414",
+      ".github/workflows/giteabot-review.yml": "99db6ad043e2f73c70f01627bd6d333986835aa509a1a252f343af30df227489",
+      ".github/workflows/giteabot.yml": "1b847c4a106e759d893ab2cd62faae03c6994fb3da6a5bf58d38cc6a32e4a99e",
+      ".github/workflows/merge-group.yml": "6763985f957f332ab41a32f0d5f73de3758ac3eb47c609e7ff25bc143f13734b",
+      ".github/workflows/pull-compliance.yml": "a0472b08f6982d9c31fcb75cf69978ec83fac62e9329dca0f2ff0dd2d89058e3",
+      ".github/workflows/pull-db-tests.yml": "f3a760879ff284ec063bb2f302d4cf00139f59e3ff59957a6432a279642a9bfd",
+      ".github/workflows/pull-docker-dryrun.yml": "3a273148e103ce8f48b6983a1552345890c3ee9266f132d46ce3fb97e3dd34d3",
+      ".github/workflows/pull-e2e-tests.yml": "bb036d9d6131c8dde73a3e7b4114609cbbb33f50a64ad7ab451fab0af3b70218",
+      ".github/workflows/pull-labeler.yml": "185da3617bf2c911e7486e0f67d8eb1eeafcaeb831c5de916cf5083e55d333cb",
+      ".github/workflows/release-create-tag.yml": "8c1639259dd61eff6da4ff774aa9761ba9d563751c9a8a3a6629288edc17d4bc",
+      ".github/workflows/release-nightly-snapcraft.yml": "da868bf1769a5c2d1124c9c59f04f2978905af9063903366e6941d434f8282e6",
+      ".github/workflows/release-nightly.yml": "b7a88dc449bae7f64c07204066a983850ff33b5b8a04219c2be69bebcb441216",
+      ".github/workflows/release-tag-version.yml": "fcfd3954ee6c5c02d0bd00697f3499c9ecda77b423c4263b6f21d1fbf6ab2f6b",
+      "Dockerfile": "ee38cc247abe3b69d2ebb3215e122f85e5b1b946348ddce1c41e0128106b2a21",
+      "Dockerfile.rootless": "ee161846dc5aa692fc1691132727360d73ad9280dc0589d3ad2a8c00a8ae371e",
+      "Makefile": "b7df274da57da4f3689ad16447463603dc9f7d0b0e18cce571b633141db69aaa",
+      "contrib/grafana-monitoring-mixin/Makefile": "982af3d5f13617fdbf199c247058cbeca9fdd5bf451561b60bd79c0b999119db",
+      "go.mod": "f68aa5c1d2661ab50d17bb054a6511336dd534db4489c77efb4392cabfa4a92d",
+      "go.sum": "a9eb741147eb5bed4265373ef2ae9c32d9bfac20b301cca80cb51b60ff097fdf",
+      "package.json": "8feebaa92523d2f64ac953980d045c300f61209bc30e843cd22df0fc43c8ceab",
+      "pnpm-lock.yaml": "b715a98e60cc43794651ca3a643c7fb6eb550846b95b0cfb2a91bf4cb8fc702c",
+      "pyproject.toml": "15cd1591d9550a54952c4f6a0182bfb68edf82f43d6ce96a04f8666f94ef0eb3",
+      "uv.lock": "4cdfce67d3684bce1c30f7c41c900ec268ea2232a2d2ef2950eb9725a7b903dc"
+    },
+    "settings": [
+      "ALL_PROXY",
+      "APP_NAME",
+      "CI",
+      "CODEBASE_API_TOKEN",
+      "CODEBASE_API_USER",
+      "CODECOMMIT_ACCESS_KEY_ID",
+      "CODECOMMIT_SECRET_ACCESS_KEY",
+      "CONTAINER_RUNTIME",
+      "DB_HOST",
+      "DB_NAME",
+      "DB_PASSWD",
+      "DB_TYPE",
+      "DB_USER",
+      "DISABLE_REGISTRATION",
+      "DISABLE_SSH",
+      "GITEA_I_AM_BEING_UNSAFE_RUNNING_AS_ROOT",
+      "GITEA_RUNNER_REGISTRATION_TOKEN",
+      "GITEA_RUNNER_REGISTRATION_TOKEN_FILE",
+      "GITEA_RUN_MODE",
+      "GITEA_TEST_CI_SKIP_EXTERNAL",
+      "GITEA_TEST_CONF",
+      "GITEA_TEST_DATABASE",
+      "GITEA_TEST_E2E",
+      "GITEA_TEST_E2E_DEBUG",
+      "GITEA_TEST_E2E_TIMEOUT_FACTOR",
+      "GITEA_TEST_LOG_SQL",
+      "GITEA_TEST_OFFICIAL_SITE_TOKEN",
+      "GITEA_TEST_ROOT",
+      "GITEA_TOKEN",
+      "GITHUB_ACTIONS",
+      "GITHUB_READ_TOKEN",
+      "GITLAB_READ_TOKEN",
+      "GIT_CONFIG_PARAMETERS",
+      "GIT_SSH_COMMAND",
+      "GNUPGHOME",
+      "GO",
+      "GOGS_READ_TOKEN",
+      "GOLANGCI_LINT_PACKAGE",
+      "HOME",
+      "HOMEDRIVE",
+      "HOMEPATH",
+      "HTTP_PORT",
+      "INSTALL_LOCK",
+      "LISTEN_FDS",
+      "MAKEFILE_VARS",
+      "ONEDEV_LIVE",
+      "PLAYWRIGHT_MODE",
+      "REQUIRE_SIGNIN_VIEW",
+      "ROOT_URL",
+      "RUN_MODE",
+      "SECRET_KEY",
+      "SERVER_PID",
+      "SKIP_MINWINSVC",
+      "SNAP",
+      "SNAP_NAME",
+      "SSH_CONNECTION",
+      "SSH_DOMAIN",
+      "SSH_LISTEN_PORT",
+      "SSH_ORIGINAL_COMMAND",
+      "SSH_PORT",
+      "TAGS",
+      "TEST_INDEXER_CODE_ES_URL",
+      "TEST_LDAP",
+      "TEST_LDAP_HOST",
+      "TEST_LDAP_PORT",
+      "TEST_MEILISEARCH_KEY",
+      "TEST_SHARD",
+      "TEST_TOTAL_SHARDS",
+      "USER",
+      "USERNAME",
+      "USERPROFILE",
+      "all_proxy",
+      "arch",
+      "backupopts",
+      "giteabin",
+      "giteaconf",
+      "giteahome",
+      "giteauser",
+      "giteaversion",
+      "ignore_gpg",
+      "no_confirm",
+      "service_start",
+      "service_status",
+      "service_stop",
+      "sudocmd",
+      "tags"
+    ],
+    "settings_classes": []
+  },
+  "source": {
+    "url": "https://github.com/go-gitea/gitea/archive/refs/tags/v28.4.0.tar.gz",
+    "ref": ""
+  }
+}
